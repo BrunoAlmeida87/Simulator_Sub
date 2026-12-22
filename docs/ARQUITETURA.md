@@ -45,7 +45,8 @@ Disponibilidade de energia e hidráulica: os consumidores usam o estado do barra
 ## Interface (`src/ui`)
 
 - `store.ts`: instância única de `SimRunner` e hook `useSim(hz)`, que re-renderiza na taxa indicada e a cada comando.
-- `main.tsx`: laço `requestAnimationFrame` → `runner.frame(dt_real)` + demonstração automática.
+- `main.tsx`: laço `requestAnimationFrame` → `runner.frame(dt_real)` + automações (demonstração, manobras, roteiros, apresentação, rota) + sincronismo. Cada parte roda isolada por `ui/loopGuard.ts`: uma exceção encerra só aquela parte (a física pausa; uma automação é interrompida), fica registrada no histórico (grupo Falhas) e aparece como aviso — o laço nunca para.
+- `App.tsx`: as telas são carregadas sob demanda (`React.lazy`, um arquivo por tela no build) e pré-carregadas em segundo plano depois da primeira; cada tela fica dentro de `components/ScreenBoundary.tsx`, que transforma um erro de desenho num aviso local com "Tentar desenhar de novo" sem derrubar a barra superior, a faixa de alarme nem a simulação.
 - `screens/`: a tela de pilotagem, as 7 telas principais e as telas complementares.
 - `maneuvers.ts`: manobras rápidas (sequências de comandos condicionadas ao estado físico).
 - `components/`: instrumentos SVG (fita de profundidade, rosa, atitude, mostradores, barras de ângulo), gráfico em canvas com cursor sincronizado, diagramas esquemáticos, decomposição de forças.
@@ -74,7 +75,7 @@ Disponibilidade de energia e hidráulica: os consumidores usam o estado do barra
 
 ## Desempenho
 
-Um passo custa cerca de 7 avaliações hidrostáticas (RK4 + saídas + rigidezes) de 100 fatias e 4 resoluções implícitas dos TLP. No Node, o motor roda a cerca de 7 000 passos/s, o que permite aceleração de ×20 (1 000 passos/s) com folga. Se a CPU não acompanhar, o executor descarta o excesso de tempo e sinaliza "tempo reduzido", sem perder estabilidade.
+Um passo custa cerca de 7 avaliações hidrostáticas (RK4 + saídas + rigidezes) de 100 fatias e 4 resoluções implícitas dos TLP. Medição de dez/2026 (com sonar integrado, ondas e sinalização): 1,2–1,7 ms por passo num núcleo, ou seja ~600–800 passos/s — cerca de ×12 a ×16 o tempo real; as maiores parcelas são o campo de ondas (`WaveField.sample`, ~25 %) e a acústica (perfil T/S/c, traçado de raios, FFT; ~20 %). Ver docs/ANALISE-MELHORIAS.md, item 8. Se a CPU não acompanhar, o executor descarta o excesso de tempo e sinaliza "tempo reduzido", sem perder estabilidade.
 
 ## Subsistema acústico integrado
 

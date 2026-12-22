@@ -14,7 +14,8 @@ documentação em **português do Brasil**.
 
 ## Comandos
 - `npm run dev` — servidor local
-- `npm test` — testes (validação física + apresentação), ~20 s
+- `npm test` — testes (validação física + apresentação), ~2 min (simulações longas; pool `threads` no vite.config.ts:
+  com `forks`, testes síncronos > 60 s faziam o Vitest acusar "Timeout calling onTaskUpdate")
 - `npm run build` — typecheck + build de produção
 - `npm run typecheck`
 - Formatação: Prettier com `--single-quote --print-width 220` (não usar o padrão de aspas duplas).
@@ -110,7 +111,11 @@ src/render3d/         CENA 3D (só LÊ o estado; nunca altera a física)
                       periscope.ts (óptica do periscópio: horizonte, contatos à vista, estadímetro)
                       panelsWeapons.ts (painel de lançamento de armas no console tático)
 src/ui/               INTERFACE (React)
-  App.tsx             barra superior, telas (screens) e atalhos de teclado
+  App.tsx             barra superior, telas (screens) e atalhos de teclado; telas carregadas sob demanda (SCREEN_MODULES,
+                      React.lazy + pré-carregamento) — tela nova entra lá; cada tela dentro de um ScreenBoundary
+  loopGuard.ts        laço por quadro (main.tsx): cada parte (física, automações, sincronismo) roda isolada; erro
+                      encerra só a parte, registra em 'Falhas' e mostra aviso (toast); teste tests/loopGuard.test.ts
+  components/ScreenBoundary.tsx  erro de desenho de uma tela vira aviso com "Tentar desenhar de novo" (o resto continua)
   nav.ts              NAVEGAÇÃO: SCREEN_IDS/ScreenId, grupos NAV_GROUPS (grupo → telas, teclas 0–8), marcas de alarme;
                       MODOS: uma tela pode ter `modes` (outras telas como abas ao lado dela: Operação → Instrumentos, Posto de governo…;
                       primaryOf/viewsOf/screenMark); tela nova pode entrar como modo de uma existente
@@ -152,6 +157,9 @@ src/ui/               INTERFACE (React)
   notes.ts            notas (.note) em painéis com 2 linhas; clique/Enter abre (installCollapsibleNotes na App)
   instruments.ts      valores INDICADOS para telas de operação (indicatedDepth = média PRF-1/PRF-2); verdadeiro só em engenharia/didáticas
 scripts/rio/          preparação dos dados do Rio (Copernicus DEM, Sentinel-2) — reprodutível
+scripts/assets/otimizar_galeria.mjs  comprime com meshopt um GLB grande da galeria/navios e atualiza manifest.json
+                      (carga.glb: 12 → 2 MB); quem carrega precisa de setMeshoptDecoder. Os .blend de public/models
+                      não entram na versão pronta (plugin 'sem-arquivos-blender' no vite.config.ts)
 tests/                validation.test.ts, presentation.test.ts, units.test.ts
 docs/                 OPERACAO, ARQUITETURA, EQUACOES, PARAMETROS, LIMITACOES, VALIDACAO
 ```

@@ -575,6 +575,17 @@ Na tela **Segurança**, injete:
 
 Ative ⓘ e clique em qualquer tanque, válvula, bomba, leme ou instrumento. O painel mostra função, variáveis ao vivo (MED/CALC/CMD/VERD), equações, consequências previstas, gráfico antes × depois e a decomposição de forças e momentos (por que sobe, por que muda o pitch, por que guina, por que aderna).
 
+## Se aparecer um erro interno
+
+O simulador continua funcionando mesmo quando uma parte dele falha:
+
+- **Aviso no rodapé** (“Erro em …”): uma automação (demonstração, manobra, roteiro, apresentação ou rota) falhou e foi
+  interrompida; a física e as outras automações continuam. Se a falha for na própria física, a simulação é **pausada**.
+  O registro fica no **Histórico**, grupo *Falhas*.
+- **“Não foi possível desenhar a tela …”**: só aquela tela falhou. A barra superior, a faixa de alarme e a simulação
+  continuam; use **Tentar desenhar de novo** ou abra outra tela.
+- Se a mensagem disser que o arquivo da tela não pôde ser carregado (site atualizado ou rede fora), recarregue a página (F5).
+
 ## Galeria de modelos 3D
 
 Em **Apresentação → Modelos 3D**, a galeria reúne oito modelos: graneleiro, cargueiro, rebocador,
