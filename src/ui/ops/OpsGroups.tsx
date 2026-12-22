@@ -10,7 +10,7 @@ import { Telegraph, SurfaceControl, NumSet } from '../components/Controls';
 import { EmergencyBox } from '../components/EmergencyBlow';
 import { PlaneLever } from '../components/PlaneLever';
 import { replaceUndo } from '../undo';
-import { TransferControls } from '../screens/TrimHeelScreen';
+import { TransferControls } from '../components/TransferControls';
 import { TrimDemoPanel } from '../components/TrimDemo';
 import { TourList } from '../components/TourCard';
 import { valveStatus, pumpStatus } from '../../sim/systems/components';

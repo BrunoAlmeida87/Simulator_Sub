@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
 import { MODEL_ASSETS, modelUrl, disposeModel } from '../../render3d/modelAssets';
 
@@ -103,7 +104,7 @@ export function ModelsScreen() {
     if (!selected) setStatus('Selecione um modelo do catálogo ou abra arquivos GLB do seu computador.');
     if (selected) {
       setStatus('Carregando modelo…');
-      new GLTFLoader().load(selected, (gltf) => {
+      new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(selected, (gltf) => {
         if (cancelled) { disposeModel(gltf.scene); return; }
         model = gltf.scene;
         const bounds = new THREE.Box3().setFromObject(model);

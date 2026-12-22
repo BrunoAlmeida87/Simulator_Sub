@@ -5,7 +5,7 @@
       "source": "navio_cargueiro.blend",
       "sha256": "84fe837114bd4af97bf7e2d438efe480466c84a5ab7b73d1585f6117959e9d60",
       "file": "carga.glb",
-      "bytes": 12376404,
+      "bytes": 2141832,
       "sourceObjects": 447,
       "excluded": [
         "Superficie do mar",
@@ -28,7 +28,8 @@
       },
       "forward": "-Z",
       "up": "+Y",
-      "waterline": 0
+      "waterline": 0,
+      "optimized": "meshopt"
     },
     {
       "source": "navio_graneleiro.blend",

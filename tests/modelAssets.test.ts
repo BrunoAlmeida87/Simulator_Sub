@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { MODEL_ASSETS, disposeModel } from '../src/render3d/modelAssets';
 import { ImportedShips, assetForContact } from '../src/render3d/ImportedShips';
 import { ShipsLayer } from '../src/render3d/Ships';
@@ -15,7 +16,7 @@ describe('Modelos exportados do Blender', () => {
   it.each(MODEL_ASSETS)('$name carrega com materiais, escala e geometria finita', async (asset) => {
     const buffer = readFileSync(new URL(`../public/models/${asset.file}`, import.meta.url));
     const data = buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) as ArrayBuffer;
-    const gltf = await new GLTFLoader().parseAsync(data, '');
+    const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(data, '');
     try {
       const bounds = new THREE.Box3().setFromObject(gltf.scene);
       const source = manifest.assets.find((item) => item.file === asset.file)!;
@@ -24,8 +25,10 @@ describe('Modelos exportados do Blender', () => {
       const original = readFileSync(new URL(`../assets/blender/${source.source}`, import.meta.url));
       expect(createHash('sha256').update(original).digest('hex')).toBe(source.sha256);
       expect(bounds.isEmpty()).toBe(false);
-      bounds.min.toArray().forEach((value, i) => expect(value).toBeCloseTo(source.bounds.min[i], 3));
-      bounds.max.toArray().forEach((value, i) => expect(value).toBeCloseTo(source.bounds.max[i], 3));
+      // otimizado com meshopt (scripts/assets/otimizar_galeria.mjs): posições quantizadas, tolerância de 5 mm
+      const digits = 'optimized' in source ? 2 : 3;
+      bounds.min.toArray().forEach((value, i) => expect(value).toBeCloseTo(source.bounds.min[i], digits));
+      bounds.max.toArray().forEach((value, i) => expect(value).toBeCloseTo(source.bounds.max[i], digits));
       expect(bounds.getSize(new THREE.Vector3()).length()).toBeLessThan(200);
       let meshes = 0;
       gltf.scene.traverse((object) => {

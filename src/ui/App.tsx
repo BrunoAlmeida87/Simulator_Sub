@@ -1,35 +1,12 @@
 /** Aplicação: barra superior, navegação em dois níveis (grupos → telas, ver nav.ts) e modo engenharia. */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentType, type LazyExoticComponent } from 'react';
 import { UiContext, type ScreenId, type ToastOptions } from './uiContext';
 import { replaceUndo, UNDO_MS } from './undo';
 import { cmd, runner, useSim } from './store';
 import { captureSession, restoreSession } from './session';
 import { storage } from './storage';
 import { fmtTime } from './format';
-import { CommandCenter } from './screens/CommandCenter';
-import { PilotScreen } from './screens/PilotScreen';
-import { HelmScreen } from './screens/HelmScreen';
-import { IntegratedConsoleScreen } from './screens/IntegratedConsoleScreen';
-import { ControlRoomScreen } from './screens/ControlRoomScreen';
-import { PresentationScreen } from './screens/PresentationScreen';
-import { TacticalMapScreen } from './screens/TacticalMapScreen';
-import { SonarScreen } from './screens/SonarScreen';
-import { WeaponsScreen } from './screens/WeaponsScreen';
-import { SignalsScreen } from './screens/SignalsScreen';
-import { EnergyFlowScreen } from './screens/EnergyFlowScreen';
-import { BallastScreen } from './screens/BallastScreen';
-import { TrimHeelScreen } from './screens/TrimHeelScreen';
-import { PropulsionScreen } from './screens/PropulsionScreen';
-import { SafetyScreen } from './screens/SafetyScreen';
-import { ModelsScreen } from './screens/ModelsScreen';
-import { View3DScreen } from './screens/View3DScreen';
-import { HistoryScreen } from './screens/HistoryScreen';
-import { ScenarioScreen } from './screens/ScenarioScreen';
-import { SettingsScreen } from './screens/SettingsScreen';
 import { recorder } from './recorder';
-import { AuxSystemsScreen } from './screens/AuxSystemsScreen';
-import { ValidationScreen } from './screens/ValidationScreen';
-import { HelpScreen } from './screens/HelpScreen';
 import { Inspector } from './inspector/Inspector';
 import { ProcedurePanel } from './components/Procedure';
 import { opsBus } from './ops/opsBus';
@@ -40,14 +17,77 @@ import { NavBar } from './components/NavBar';
 import { TopBar } from './components/TopBar';
 import { visibleAlarms } from '../sim/systems/alarms';
 import { AlarmBand } from './components/AlarmBand';
-import { SystemsOverview } from './screens/SystemsOverview';
-import { StudioScreen } from './screens/StudioScreen';
 import { PresFloating } from './components/PresFloating';
 import { presPlayer } from './presBuilder/player';
 import { isScreenId, screenForKey, screenLabel } from './nav';
 import { useGraphics } from './graphics';
 import { installCollapsibleNotes } from './notes';
+import { ScreenBoundary } from './components/ScreenBoundary';
+import { loopGuard } from './loopGuard';
 import { BUTTON_SELECTOR, classifyFocus, focusFromKeyboard, installFocusTracking, shortcutAction } from './keyFocus';
+
+/**
+ * Telas carregadas sob demanda: cada uma vira um arquivo separado no build, e a página inicial só baixa a tela aberta.
+ * Depois da primeira tela, as demais são pré-carregadas em segundo plano (preloadScreens), para a troca de tela
+ * numa apresentação não esperar pela rede.
+ */
+type ScreenModule = () => Promise<{ default: ComponentType }>;
+const SCREEN_MODULES: Record<ScreenId, ScreenModule> = {
+  pilotagem: () => import('./screens/PilotScreen').then((m) => ({ default: m.PilotScreen })),
+  governo: () => import('./screens/HelmScreen').then((m) => ({ default: m.HelmScreen })),
+  console: () => import('./screens/IntegratedConsoleScreen').then((m) => ({ default: m.IntegratedConsoleScreen })),
+  sala: () => import('./screens/ControlRoomScreen').then((m) => ({ default: m.ControlRoomScreen })),
+  apresentacao: () => import('./screens/PresentationScreen').then((m) => ({ default: m.PresentationScreen })),
+  estudio: () => import('./screens/StudioScreen').then((m) => ({ default: m.StudioScreen })),
+  mapa: () => import('./screens/TacticalMapScreen').then((m) => ({ default: m.TacticalMapScreen })),
+  sonar: () => import('./screens/SonarScreen').then((m) => ({ default: m.SonarScreen })),
+  armas: () => import('./screens/WeaponsScreen').then((m) => ({ default: m.WeaponsScreen })),
+  sinalizacao: () => import('./screens/SignalsScreen').then((m) => ({ default: m.SignalsScreen })),
+  energia: () => import('./screens/EnergyFlowScreen').then((m) => ({ default: m.EnergyFlowScreen })),
+  comando: () => import('./screens/CommandCenter').then((m) => ({ default: m.CommandCenter })),
+  sistemas: () => import('./screens/SystemsOverview').then((m) => ({ default: m.SystemsOverview })),
+  lastro: () => import('./screens/BallastScreen').then((m) => ({ default: m.BallastScreen })),
+  trim: () => import('./screens/TrimHeelScreen').then((m) => ({ default: m.TrimHeelScreen })),
+  propulsao: () => import('./screens/PropulsionScreen').then((m) => ({ default: m.PropulsionScreen })),
+  seguranca: () => import('./screens/SafetyScreen').then((m) => ({ default: m.SafetyScreen })),
+  v3d: () => import('./screens/View3DScreen').then((m) => ({ default: m.View3DScreen })),
+  modelos: () => import('./screens/ModelsScreen').then((m) => ({ default: m.ModelsScreen })),
+  historico: () => import('./screens/HistoryScreen').then((m) => ({ default: m.HistoryScreen })),
+  cenarios: () => import('./screens/ScenarioScreen').then((m) => ({ default: m.ScenarioScreen })),
+  config: () => import('./screens/SettingsScreen').then((m) => ({ default: m.SettingsScreen })),
+  auxiliares: () => import('./screens/AuxSystemsScreen').then((m) => ({ default: m.AuxSystemsScreen })),
+  validacao: () => import('./screens/ValidationScreen').then((m) => ({ default: m.ValidationScreen })),
+  ajuda: () => import('./screens/HelpScreen').then((m) => ({ default: m.HelpScreen })),
+};
+
+/** falha ao baixar o arquivo da tela: tenta de novo uma vez; persistindo, explica (site atualizado ou sem rede) */
+const withRetry =
+  (load: ScreenModule): ScreenModule =>
+  () =>
+    load().catch(() =>
+      load().catch((ex: unknown) => {
+        throw new Error(`não foi possível carregar o arquivo desta tela (${ex instanceof Error ? ex.message : String(ex)}). Se o site foi atualizado ou a rede caiu, recarregue a página (F5).`);
+      }),
+    );
+
+const SCREENS = Object.fromEntries((Object.keys(SCREEN_MODULES) as ScreenId[]).map((id) => [id, lazy(withRetry(SCREEN_MODULES[id]))])) as Record<ScreenId, LazyExoticComponent<ComponentType>>;
+
+/** baixa as outras telas sem pressa (ociosidade do navegador), uma por vez */
+function preloadScreens(): void {
+  const ids = Object.keys(SCREEN_MODULES) as ScreenId[];
+  const idle = (fn: () => void) => (typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback(fn, { timeout: 600 }) : setTimeout(fn, 200));
+  const next = () => {
+    const id = ids.shift();
+    if (id)
+      idle(
+        () =>
+          void SCREEN_MODULES[id]()
+            .catch(() => undefined)
+            .then(next),
+      );
+  };
+  next();
+}
 
 /** aba de cada janela de tela (a janela de controle usa as preferências gerais) */
 const PANEL_SCREEN_KEY = `tela${panelIndex}.screen`;
@@ -95,6 +135,15 @@ export function App() {
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToastMsg(null), opts.ms ?? 3500);
   };
+
+  // pré-carrega as outras telas depois que a primeira apareceu
+  useEffect(() => {
+    const id = window.setTimeout(preloadScreens, 1500);
+    return () => window.clearTimeout(id);
+  }, []);
+
+  // erro num laço por quadro (física, automações, sincronismo): aviso curto (loopGuard.ts)
+  useEffect(() => loopGuard.subscribe((m) => toast(m, { ms: 8000 })), []);
 
   // troca da simulação inteira (reiniciar, carregar cenário…): mensagem com “Desfazer” (undo.ts)
   useEffect(() => {
@@ -244,33 +293,7 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const screens: Record<ScreenId, ReactNode> = {
-    pilotagem: <PilotScreen />,
-    governo: <HelmScreen />,
-    console: <IntegratedConsoleScreen />,
-    sala: <ControlRoomScreen />,
-    apresentacao: <PresentationScreen />,
-    estudio: <StudioScreen />,
-    mapa: <TacticalMapScreen />,
-    sonar: <SonarScreen />,
-    armas: <WeaponsScreen />,
-    sinalizacao: <SignalsScreen />,
-    energia: <EnergyFlowScreen />,
-    comando: <CommandCenter />,
-    sistemas: <SystemsOverview />,
-    lastro: <BallastScreen />,
-    trim: <TrimHeelScreen />,
-    propulsao: <PropulsionScreen />,
-    seguranca: <SafetyScreen />,
-    v3d: <View3DScreen />,
-    modelos: <ModelsScreen />,
-    historico: <HistoryScreen />,
-    cenarios: <ScenarioScreen />,
-    config: <SettingsScreen />,
-    auxiliares: <AuxSystemsScreen />,
-    validacao: <ValidationScreen />,
-    ajuda: <HelpScreen />,
-  };
+  const Screen = SCREENS[screen];
 
   return (
     <UiContext.Provider value={{ screen, setScreen, eng, setEng, inspect, setInspect, toast, showProcedure, setShowProcedure }}>
@@ -308,8 +331,24 @@ export function App() {
           </div>
         )}
         <main className="main">
-          <div className="screen">{screens[screen]}</div>
-          {eng && inspect && <Inspector />}
+          <div className="screen">
+            <ScreenBoundary label={`a tela “${screenLabel(screen)}”`} resetKey={screen}>
+              <Suspense
+                fallback={
+                  <div className="screen-loading muted" style={{ padding: 24 }}>
+                    Carregando a tela…
+                  </div>
+                }
+              >
+                <Screen />
+              </Suspense>
+            </ScreenBoundary>
+          </div>
+          {eng && inspect && (
+            <ScreenBoundary label="o inspetor" resetKey={inspect}>
+              <Inspector />
+            </ScreenBoundary>
+          )}
         </main>
         {showProcedure && (
           <div className="panel" style={{ position: 'fixed', left: 10, bottom: 10, width: 360, maxWidth: 'calc(100% - 20px)', maxHeight: '55vh', overflow: 'auto', zIndex: 40, boxShadow: '0 6px 24px rgba(0,0,0,0.5)' }}>

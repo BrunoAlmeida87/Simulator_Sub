@@ -1,6 +1,7 @@
 /** GLBs compartilhados por camada: uma transferência por modelo, cópias leves por contato. */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { Contact } from '../sim/geo';
 import { MODEL_ASSETS, modelUrl, disposeModel, type ModelId } from './modelAssets';
 
@@ -23,7 +24,8 @@ export class ImportedShips {
     let pending = this.pending.get(id);
     if (!pending) {
       const asset = MODEL_ASSETS.find((a) => a.id === id)!;
-      pending = new GLTFLoader().loadAsync(modelUrl(asset.file)).then(({ scene }) => {
+      // modelos otimizados com meshopt (ex.: carga.glb) precisam do decodificador
+      pending = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(modelUrl(asset.file)).then(({ scene }) => {
         if (this.disposed) { disposeModel(scene); return null; }
         this.roots.push(scene);
         return scene;
